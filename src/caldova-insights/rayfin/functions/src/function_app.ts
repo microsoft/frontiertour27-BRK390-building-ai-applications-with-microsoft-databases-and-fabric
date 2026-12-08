@@ -36,6 +36,8 @@ interface McpResponse {
 
 const udf = new UserDataFunctions();
 
+type AppSchema = Record<string, never>;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -219,11 +221,11 @@ function buildToolCall(question: string): Record<string, unknown> {
     };
 }
 
-function requireDelegatedToken(ctx: RayfinContext): string {
-  const token = ctx.getToken(AudienceType.Fabric);
+function requireFabricToken(ctx: RayfinContext<AppSchema, AudienceType.Fabric>): string {
+  const token = ctx.Tokens.Fabric;
   if (!token) {
     throw new Error(
-      "The Fabric delegated token was empty. The 'Fabric' audience connection did not produce an on-behalf-of token.",
+      "The Functions host returned an empty token for the Fabric audience.",
     );
   }
   return token;
@@ -235,7 +237,7 @@ function requireDelegatedToken(ctx: RayfinContext): string {
  * inherited URL fails as an opaque 404 far from its cause, whereas an unset one
  * names its own fix here.
  */
-function requireMcpUrl(ctx: RayfinContext): string {
+function requireMcpUrl(ctx: RayfinContext<AppSchema, AudienceType.Fabric>): string {
   const mcpUrl = ctx.getSecret("DATA_AGENT_MCP_URL");
   if (!mcpUrl) {
     throw new Error(
@@ -247,8 +249,11 @@ function requireMcpUrl(ctx: RayfinContext): string {
 
 udf.func(
   "askCaldovaAnalyst",
-  async (question: string, ctx: RayfinContext): Promise<AgentAnswer> => {
-    const token = requireDelegatedToken(ctx);
+  async (
+    question: string,
+    ctx: RayfinContext<AppSchema, AudienceType.Fabric>,
+  ): Promise<AgentAnswer> => {
+    const token = requireFabricToken(ctx);
     const mcpUrl = requireMcpUrl(ctx);
     const response = await postMcpMessage(
       mcpUrl,
@@ -257,7 +262,7 @@ udf.func(
     );
     return { answer: extractAnswer(response) };
   },
-  [udf.connection({ audienceType: AudienceType.Fabric })],
+  [],
 );
 
 /**
@@ -267,7 +272,7 @@ udf.func(
  */
 udf.func(
   "diagnoseCaldovaAgent",
-  async (ctx: RayfinContext): Promise<AgentDiagnostics> => {
+  async (ctx: RayfinContext<AppSchema, AudienceType.Fabric>): Promise<AgentDiagnostics> => {
     const report: AgentDiagnostics = {
       tokenAcquired: false,
       tokenAudience: "(not acquired)",
@@ -289,7 +294,7 @@ udf.func(
 
     let token: string;
     try {
-      token = requireDelegatedToken(ctx);
+      token = requireFabricToken(ctx);
     } catch (error) {
       report.failure = `token: ${error instanceof Error ? error.message : String(error)}`;
       return report;
@@ -313,5 +318,5 @@ udf.func(
 
     return report;
   },
-  [udf.connection({ audienceType: AudienceType.Fabric })],
+  [],
 );

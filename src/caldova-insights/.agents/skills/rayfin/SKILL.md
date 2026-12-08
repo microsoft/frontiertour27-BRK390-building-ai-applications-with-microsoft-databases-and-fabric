@@ -1,12 +1,18 @@
 ---
 name: rayfin
-description: "Use when doing ANY task involving Rayfin — scaffolding, data models, decorators, auth, deployment, CLI commands, or client setup. Triggers: rayfin, rayfin init, rayfin up, rayfin login, RayfinClient, @entity, @role, @anonymous, @authenticated, @text, @uuid, @int, @decimal, @boolean, @date, @email, @set, @one, @many, DAB, Data API Builder, rayfin.yml, publishableKey, signUp, signIn, signOut, sendMagicLink, handleMagicLinkCallback, ensureSignedInWithFabric, Fabric SSO, Entra ID, rayfin up db apply, rayfin up staticapp deploy, schema.ts, OpaqueSession, onSessionChange, GraphQL select, GraphQL create, GraphQL update, GraphQL delete, findById, executePaginated, RLS policy, row-level security, claims.sub, claims.email, TC39 decorators, config generation, dialect, mssql, postgresql"
+description: "Use when doing ANY task involving Rayfin — scaffolding, data models, decorators, auth, storage, deployment, CLI commands, or client setup. Triggers: rayfin, rayfin init, rayfin up, rayfin login, RayfinClient, @entity, @blob, StorageObject, @role, @anonymous, @authenticated, @text, @uuid, @int, @decimal, @boolean, @date, @email, @set, @one, @many, DAB, Data API Builder, rayfin.yml, publishableKey, signUp, signIn, signOut, sendMagicLink, handleMagicLinkCallback, ensureSignedInWithFabric, Fabric SSO, Entra ID, rayfin up db apply, rayfin up storage apply, rayfin up staticapp deploy, schema.ts, OpaqueSession, onSessionChange, GraphQL select, GraphQL create, GraphQL update, GraphQL delete, findById, executePaginated, RLS policy, row-level security, claims.sub, claims.email, TC39 decorators, config generation, dialect, mssql, postgresql, deep link, deep linking, shareable URL, app state, createFabricAppStateClient, getLaunchStateSync, replaceState, onStateChange, fabricAppState"
 metadata:
   author: microsoft
-  version: 0.4.0
+  version: 0.6.0
 rayfin-managed: true
 ---
 # Rayfin
+
+For Rayfin 2.x client wiring, use the named `RayfinClient.create` export.
+Select `browserSession` from `@microsoft/rayfin-auth` for an interactive session, or `suppliedToken` from `@microsoft/rayfin-client` for server or worker authentication without a session API.
+Register `dataService`, `functionsService`, `connectorsService`, and `storageService` only as needed, importing each from its owning package.
+Infer application aliases with `ReturnType<typeof createClient>` from a synchronous local factory.
+Do not use client subclasses, default imports, fake schema objects, or protected transport access.
 
 ## Rayfin Docs — read them from `node_modules` first
 
@@ -29,6 +35,10 @@ a documentation lookup tool.
 | Client queries, mutations, paging, field nullability | `@microsoft/rayfin-data/assets/docs/` |
 | Guides, data modelling, permissions, auth, CLI workflows | `@microsoft/rayfin-guide/assets/docs/` |
 | Client composition and configuration | `@microsoft/rayfin-client/assets/docs/` |
+| Blob folders, uploads, downloads, listing, and deletion | `@microsoft/rayfin-storage/assets/docs/` |
+| Vite local routing and Rayfin CLI-backed local authentication | `@microsoft/rayfin-local-dev/assets/docs/` |
+| Server-side functions (UDFs) — authoring, invoking, connections, CLI | `@microsoft/rayfin-guide/assets/docs/functions/` |
+| Deep-link app state — shareable URLs for apps embedded in the Fabric portal | `@microsoft/rayfin-app-state-fabric/assets/docs/` |
 
 Not every installed package carries docs. `@microsoft/rayfin-cli` has no
 `rayfinDocs` field — questions about the CLI, its commands, or deployment
@@ -64,14 +74,21 @@ node_modules/@microsoft/rayfin-guide/assets/docs/known-limitations.md
 
 - Rayfin uses TC39 Stage 3 decorators — never enable `experimentalDecorators` or `emitDecoratorMetadata`. This is an invariant, not a version detail; tsconfig specifics are in the guide's project-structure doc.
 - Prefer `npm create @microsoft/rayfin@latest` for new projects — it generates correct tsconfig and schema boilerplate.
+- Rayfin Storage is remote-only. The default Fabric-backed `rayfin dev` applies enabled Storage automatically; use `rayfin dev storage apply` to retry it. Use `rayfin up` or `rayfin up storage apply` for deployment, and never create a local emulator workflow or use Storage with `--provider docker`.
 
 ### Security
 
 - **Every entity must carry an explicit permission decorator.** Omitting one silently grants full CRUD to any signed-in user, which is almost never what production data wants. The decorators, the row-level policy DSL, and field visibility options are documented in `rayfin-core/assets/docs/permissions.md` and the guide's `data/permissions.md` — read them rather than recalling them.
+- **Anonymous data access needs a Fabric tenant setting.** `@anonymous(...)` and `@role('anonymous', ...)` deploy only when a tenant admin has turned on **Enable anonymous data access for Fabric Apps (Preview)** for the app owner; otherwise applying the schema fails with HTTP 403 (`ANONYMOUS_DATA_ACCESS_BLOCKED_BY_TENANT_ADMIN`).
+  Default to `@authenticated(...)`, and use anonymous permissions only when the user wants public data and confirms the setting is on; the guide's `data/permissions.md` has the details.
 - Publishable keys (`pk-*`) are safe for client-side code — never expose service secrets or connection strings.
 - Keep `allowedRedirectUris` in `rayfin.yml` tightly scoped to your app's origin.
 - Email/password auth is local development only — deployed Fabric apps support Fabric SSO (Entra ID) exclusively.
-- Fabric SSO only works inside the Fabric Portal — do not attempt it in local development.
+- Fabric-hosted apps can be embedded, protected standalone, or public standalone. Keep the application auth gate in every posture; public static hosting does not make backend APIs or data anonymous.
+- Vite local development may establish a Rayfin session through `@microsoft/rayfin-local-dev`, which reuses `rayfin login`, the configured tenant, and the CLI token cache. Do not add Azure CLI auth or another MSAL cache.
+- Keep local auto-login behind a DEV-only dynamic import, and keep `services.auth.fabric.externalEntraExchange: true` enabled when that flow is used.
+- Local auto-login does not exercise the deployed public signed-out screen. Validate public signed-out, protected/restored, embedded, and local failure/recovery paths separately.
+- **Always surface sign-in errors.** Catch errors from every sign-in call that can reject — `ensureSignedInWithFabric`, whether on load or on click — store them in UI state, and display `error.message` (user-safe and localized) on the sign-in screen. Never swallow them with an empty `catch` or `.catch(() => setUser(null))`; users otherwise see no reason why sign-in failed (for example, `ACCESS_DENIED` or a closed sign-in window). `initEmbeddedAuth` is best-effort and resolves to `null` instead of rejecting, so when it returns `null` show the sign-in button and let the click report the error. Clear the stored error when sign-in succeeds.
 
 ### Project Layout
 
@@ -85,6 +102,11 @@ node_modules/@microsoft/rayfin-guide/assets/docs/known-limitations.md
 - `rayfin up db apply` is a narrow advanced subcommand that applies schema-only without touching the static build — only recommend it when the user explicitly asks to skip the static deploy step.
 - `--force` permits destructive changes (drop table, drop column, alter type) — never use without review.
 - `--gen-config-only` generates the underlying API config without applying — use to inspect before applying.
+- **Never name an entity after a reserved GraphQL type.**
+  Entity names become GraphQL type names, so built-in scalars, the operation root types, and any name starting with `__` are rejected before the schema is applied — on `rayfin/data/` entities as well as connector entities.
+  Matching is case-sensitive and exact — `TaskDate` is fine.
+  The authoritative list is the "Reserved entity names" section of `@microsoft/rayfin-core/assets/docs/decorators.md` — read it there, never from memory.
+  Read it there, never from memory, then rename the class or pass an explicit name to `@entity('...')`.
 
 ### Deployment
 
@@ -93,6 +115,15 @@ node_modules/@microsoft/rayfin-guide/assets/docs/known-limitations.md
 - `rayfin up status` checks endpoint health — run after deployment to verify.
 - Deployment metadata is written to `rayfin/.deployments.json` (per-workspace record: `fabricItemId`, `hostingUrl`, `publishableKey`, etc.). The deploy also appends the live hosting URL to `allowedRedirectUris` in `rayfin.yml`.
 
+### Deep Linking
+
+- Shareable, bookmarkable URLs for an app embedded in the Fabric portal come from `@microsoft/rayfin-app-state-fabric`. It is opt-in — installing it is not enough, the app must read launch state and write state back. Read the package docs before wiring it: the reader choice, `setState` vs `replaceState`, the size limit, and `targetOrigin` are all package-owned.
+- **Leave `targetOrigin` unset.** The parent frame is a Fabric extension host on a different origin from the portal address bar, and it varies per environment. Pinning the portal origin makes the browser discard every message, and the failure is silent — `isSupported()` resolves `undefined` and writes become no-ops.
+- **Restore before you sync.** When mirroring app state into a router, the launch-state restore and the location-sync must not race. Both mount effects run in the same commit: the restore effect schedules a navigation to the launch route, and a sync effect reading `location` on that same pass still sees the *pre-restore* route and writes it back — destroying the state the app was launched with. Hold the sync until the restore navigation has landed. The symptom is that a shared link opens on the right page and then immediately jumps to the default one.
+- **Restore exactly once.** Outside a data router `useNavigate()` returns a new function identity on every navigation, so an effect listing it as a dependency replays the restore forever: every click is dragged back to the launch route, and the pending-restore guard suppresses the write. The symptom is that navigation looks completely dead and the URL never updates. Hold `navigate` in a ref and give the restore effect an empty dependency list.
+- Deep linking is host-gated. Where the host does not support it, or its feature switch is off, the client reports `UNSUPPORTED_HOST_CAPABILITY` — degrade quietly and keep the app working. That is expected, not a bug.
+- State rides in the URL, so keep it small — a route and a few identifiers, never a data cache. Oversized writes are rejected rather than producing a broken link.
+
 ## Anti-Patterns
 
 - **Never answer a Rayfin API question from memory or from this skill.** Read the installed package's docs. A remembered decorator option or client method is a guess about a version you did not check.
@@ -100,6 +131,7 @@ node_modules/@microsoft/rayfin-guide/assets/docs/known-limitations.md
 - Never leave an entity without an explicit permission decorator. Forgetting silently applies full CRUD for any signed-in user.
 - Never design entities before reading the guide's `known-limitations.md`. Text length caps, supported scalar types, relationship rules, and MSSQL-specific constraints all shape entity design, and all of them change independently of this skill.
 - Never enable `experimentalDecorators` or `emitDecoratorMetadata` to make a decorator error go away — it breaks Rayfin's metadata entirely.
+- Never write the router's current location into deep-link app state on mount without first confirming a launch-state restore is not still in flight — it silently overwrites the state the app was opened with, and the app snaps back to its default page.
 
 ## CLI Quick Reference
 
@@ -114,4 +146,17 @@ npx rayfin up                                 # Deploy app + apply schema (canon
 npx rayfin up status                          # Check deployment health
 npx rayfin up db apply                        # Schema-only, skip static deploy (advanced)
 npx rayfin up staticapp deploy                # Redeploy static content
+
+# Server-side functions (UDFs)
+npx rayfin functions init                     # Scaffold rayfin/functions/, enable the service, generate types
+npx rayfin dev functions apply                # Run the local function host + typegen watcher
+npx rayfin up functions deploy                # Deploy functions to Fabric
+npx rayfin secret set <NAME>                  # Store a secret for functions
+
+# Connectors (Fabric data sources)
+npx rayfin connector search [query]           # Discover addable Fabric sources
+npx rayfin connector add --type <type> --workspace-id <ws> --item-id <item>
+npx rayfin connector inspect                  # Sample/list source entities or run a read-only query
+npx rayfin connector invoke <name> <op>       # Run a named connector operation
+npx rayfin up connector apply                 # Re-apply connector DAB config only
 ```

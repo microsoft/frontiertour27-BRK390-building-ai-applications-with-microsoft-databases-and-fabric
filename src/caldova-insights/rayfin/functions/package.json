@@ -10,9 +10,10 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
-    "@microsoft/fabric-user-data-functions": "experimental"
+    "@microsoft/fabric-user-data-functions": "2.0.0"
   },
   "devDependencies": {
+    "@types/node": "^24.0.0",
     "typescript": "^5.8.0",
     "rimraf": "^6.0.0"
   }

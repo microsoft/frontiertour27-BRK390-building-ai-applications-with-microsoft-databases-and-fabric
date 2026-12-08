@@ -3,7 +3,7 @@
     "rayfin": {
       "args": [
         "-y",
-        "@microsoft/rayfin-mcp@experimental",
+        "@microsoft/rayfin-mcp",
         "start"
       ],
       "command": "npx",
