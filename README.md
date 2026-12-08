@@ -56,6 +56,8 @@ deploy these standalone Azure services.
 2. Prepare an empty or disposable Microsoft Fabric workspace where you can
    create and load the required item types.
 3. Follow the complete [Fabric deployment and demo guide](instructions/README.md).
+   To run the dashboard against that data, see the
+   [Caldova Insights setup guide](src/caldova-insights/README.md).
 4. For Act 3, follow the [staffing demo guide](instructions/act3.md). It covers
    configuration, validation, seeding, deployment, and rehearsal against the
    Azure resources used by the demo.
@@ -90,7 +92,7 @@ By the end of this session, you will be able to:
 |---|---|
 | [`data/`](data/README.md) | Deterministic synthetic dataset, generation tools, validation rules, and evaluation questions. |
 | [`src/fabric/`](src/fabric/) | Fabric ontology, semantic model, data-agent, and authored model source. |
-| [`src/caldova-insights/`](src/caldova-insights/README.md) | Fabric-embedded dashboard and analyst assistant. |
+| [`src/caldova-insights/`](src/caldova-insights/README.md) | Fabric-embedded Rayfin 2.0 dashboard and analyst assistant. |
 | [`src/caldova-decisions/`](src/caldova-decisions/README.md) | Standalone Act 2 campaign, Teams production, and Cosmos memory implementations. |
 | [`src/act3/`](src/act3/README.md) | Act 3 staffing application, Azure SQL runtime, and browser experience. |
 | [`instructions/`](instructions/README.md) | Public deployment, verification, and demo-running steps. |

@@ -1,13 +1,31 @@
 # Caldova — Commercial Operations
 
-A Fabric-embedded Rayfin data app presenting commercial performance across the
-Caldova product portfolio: sales, demand plan variance, regional contribution
-and campaign delivery.
+A Fabric-embedded [Rayfin 2.0](https://rayfin.ai/docs/reference/changelog#upgrade-to-20)
+data app presenting commercial performance across the Caldova product
+portfolio: sales, demand plan variance, regional contribution and campaign delivery.
 
 The dashboard is portfolio-wide by design. Every tracked product is measured
 against the same baseline demand plan over the same rolling window, so a product
 running away from plan is discovered by reading the data rather than by a
 hardcoded filter.
+
+## Setup
+
+Use Node.js 24 LTS and npm. Deploy the Caldova semantic model and publish the
+data agent by following the [attendee instructions](../../instructions/README.md).
+You need access to a Fabric workspace that supports Rayfin Functions.
+
+From the repository root, install the app and Functions dependencies:
+
+```bash
+cd src/caldova-insights
+npm ci
+npm --prefix rayfin/functions ci
+npx rayfin --version
+```
+
+The CLI, SDK and Functions worker are pinned to `2.0.0`. Configure
+[`fabric.yaml`](#fabric-connection-profiles) for the semantic model before building.
 
 ## Panels
 
@@ -32,10 +50,11 @@ hardcoded filter.
 
 ## Analyst assistant
 
-The chat calls a Rayfin user data function, which acquires a delegated
-on-behalf-of Fabric token and queries the published data agent over MCP. No
-credentials are stored: the calling user's own identity authorises the request,
-so a user only ever sees what they are entitled to see.
+The chat calls a Rayfin user data function that queries the published data agent
+over MCP. The previous sample used a delegated Fabric token. Rayfin 2.0
+requires application authentication for external connections: the data agent
+sees the Fabric app item owner's permissions, not the caller's. Application
+authentication is an explicit opt-in for a test deployment.
 
 The agent endpoint is per-workspace, so it is supplied as configuration rather
 than hardcoded. The function reads `DATA_AGENT_MCP_URL` via `ctx.getSecret` and
@@ -48,12 +67,12 @@ Read the value for a workspace with:
 fabio data-agent mcp-url --workspace <workspace-id> --id <agent-id>
 ```
 
-Set it for the deployed item:
+After deploying, confirm `npx rayfin up status` shows the intended item, then
+set the secret through the masked prompt:
 
 ```bash
 npx rayfin secret set DATA_AGENT_MCP_URL
-# or add RAYFIN_SECRET_DATA_AGENT_MCP_URL=<url> to rayfin/.env, then:
-npx rayfin up secrets apply
+npx rayfin --json secret list
 ```
 
 For local function debugging, add `DATA_AGENT_MCP_URL` to
@@ -99,7 +118,7 @@ Targeting a different workspace means changing **two independent things**:
 | Command | Controls |
 | --- | --- |
 | `fabric-app-data use <profile>` | the semantic model workspace/item ids baked into the bundle |
-| `npx rayfin up switch <deployment>` | the Rayfin backend URL, publishable key and item id |
+| `npx rayfin up switch <workspace>` | the recorded Rayfin backend URL, publishable key and item id |
 
 They are not linked. Changing one without the other produces an app served from
 one workspace while querying another — which fails at query time, not at build
@@ -117,14 +136,13 @@ The `DATA_AGENT_MCP_URL` secret is also **per deployed item**, so it does not
 travel with a profile switch. Each workspace needs its own — see the Analyst
 assistant section above.
 
-## Commands
+## Local checks
 
 ```bash
-cp fabric.example.yaml fabric.yaml   # first checkout only
-npm install
+npm run build:fabric  # generates src/fabric.generated.ts from fabric.yaml
 npm run lint
 npm test
-npm run build
+npx tsc --noEmit
 npm --prefix rayfin/functions run build
 ```
 
@@ -138,11 +156,49 @@ real dashboard against fixtures that mirror the live query shapes:
 npm run preview:layout
 ```
 
+### Debugging Functions in the Fabric portal
+
+After the first deployment, use Azure Functions Core Tools to run the worker
+locally. On a fresh checkout, copy `rayfin/functions/host.example.json` to
+`rayfin/functions/host.json`. For an existing local `host.json`, update the
+Preview extension bundle version to `[4.49.0, 5.0.0)` without replacing other
+local settings.
+
+Run `npx rayfin dev functions apply` to start the worker. In separate terminals,
+run `npm run dev` and then `npm run test:fabric` to open the embedded app
+(requires `playwright-cli`). Without a local Functions host, the app continues
+to call the deployed worker.
+
 ### Deploying
 
-```bash
-npx rayfin up --workspace-uri "<Fabric workspace URL>"
+> [!WARNING]
+> Deploy only to an isolated workspace with synthetic data. Restrict access to
+> the demo participants and use an app item owner with access only to the demo
+> resources. Fabric portal sign-in does not make the assistant caller-scoped.
+
+For that workspace, confirm the target profile in `fabric.yaml` and add the
+following to the existing `services.functions` block in your local
+`rayfin/rayfin.yml`. The CLI rejects an enabled Functions service without this
+setting. Keep this opt-in out of source control.
+
+```yaml
+services:
+  functions:
+    auth:
+      type: application
 ```
+
+Sign in, then preview and deploy to the same workspace:
+
+```bash
+npx rayfin login
+npx rayfin up --dry-run --workspace-uri "<Fabric workspace URL>"
+npx rayfin up --workspace-uri "<Fabric workspace URL>"
+npx rayfin up status
+```
+
+Pass `--item-name "<test item>"` to both `up` invocations to deploy an isolated
+test item instead of the default.
 
 Pass the public Fabric portal URL for the target workspace. `rayfin up` derives
 the workspace ID and service endpoint from that URL:
@@ -151,13 +207,6 @@ the workspace ID and service endpoint from that URL:
 npx rayfin up --workspace-uri "https://app.fabric.microsoft.com/groups/<workspace-id>/list"
 ```
 
-Two further notes:
-
-- `rayfin up` **appends** the deployment's static hosting origin to
-  `services.auth.allowedRedirectUris` in `rayfin.yml` and rewrites the file. It
-  appends rather than replaces, so origins from other workspaces survive — but
-  it does mean a deploy produces a tracked-file diff you did not write.
-- `rayfin up secrets apply` is not a real subcommand. It silently falls through
-  to a plain `rayfin up`, which then fails on workspace resolution. Use
-  `rayfin secret set`.
-- `rayfin secret list` prints nothing without `--json`.
+`rayfin up` appends the deployment's static hosting origin to
+`services.auth.allowedRedirectUris` in `rayfin.yml`. Keep workspace-specific
+changes out of commits.

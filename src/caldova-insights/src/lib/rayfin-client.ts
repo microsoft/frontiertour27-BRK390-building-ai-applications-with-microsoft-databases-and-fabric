@@ -5,11 +5,23 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+import { browserSession } from "@microsoft/rayfin-auth";
 import { RayfinClient } from "@microsoft/rayfin-client";
+import { functionsService } from "@microsoft/rayfin-functions";
 import { resolveRayfinFunctionsBaseUrl } from "@microsoft/rayfin-local-dev";
 import type { AppFunctionsSchema } from "../../rayfin/functions/src/types.ts";
 
-export type AppRayfinClient = RayfinClient<Record<string, never>, AppFunctionsSchema>;
+function createClient(baseUrl: string, publishableKey: string) {
+    return RayfinClient.create({
+        baseUrl,
+        publishableKey,
+        auth: browserSession({ storage: true }),
+        services: { functions: functionsService<AppFunctionsSchema>() },
+        functionsBaseUrl: resolveRayfinFunctionsBaseUrl(),
+    });
+}
+
+export type AppRayfinClient = ReturnType<typeof createClient>;
 
 let _client: AppRayfinClient | undefined;
 
@@ -25,13 +37,7 @@ export function getRayfinClient(): AppRayfinClient {
             throw new Error(`Missing required env vars for creating rayfin client - run 'npx rayfin up'`);
         }
 
-        _client = new RayfinClient<Record<string, never>, AppFunctionsSchema>({
-            baseUrl: apiUrl,
-            publishableKey,
-            authStorage: true,
-            useProxy: false,
-            functionsBaseUrl: resolveRayfinFunctionsBaseUrl(),
-        });
+        _client = createClient(apiUrl, publishableKey);
     }
 
     return _client;
